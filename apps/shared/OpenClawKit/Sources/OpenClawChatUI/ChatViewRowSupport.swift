@@ -27,6 +27,8 @@ struct ChatRowPassInputs {
     let contextWindowTokens: Int?
     /// Each row looks up its own run instead of filtering every live call.
     let liveToolCalls: [String: [OpenClawChatPendingToolCall]]
+    /// "↩ name" lines by the row that shows them.
+    var replyLines: [UUID: ChatReplyLine] = [:]
 
     static func liveToolCallsByRun(_ calls: [OpenClawChatPendingToolCall]) -> [String: [OpenClawChatPendingToolCall]] {
         var byRun: [String: [OpenClawChatPendingToolCall]] = [:]

@@ -601,9 +601,18 @@ public struct OpenClawChatMessage: Codable, Hashable, Identifiable, Sendable {
         var recordTimestampMs: Double?
         /// What woke a row that resumes this session's own work (web `chat-turn-boundary.ts:91-99`).
         var continuation: Continuation?
+        /// The message this one answers, as `chat.send` recorded it (web `message-normalizer.ts`).
+        var replyToId: String?
+        /// What the Gateway knew about that message when it recorded the reply.
+        var replyToPreview: ReplyPreview?
 
         struct Continuation: Codable, Hashable, Sendable {
             let source: String?
+        }
+
+        struct ReplyPreview: Codable, Hashable, Sendable {
+            let text: String?
+            let senderLabel: String?
         }
     }
 
@@ -983,7 +992,9 @@ public struct OpenClawChatMessage: Codable, Hashable, Identifiable, Sendable {
                     transport: self.sourceMetadata?.transport,
                     seq: self.sourceMetadata?.seq,
                     recordTimestampMs: self.sourceMetadata?.recordTimestampMs,
-                    continuation: self.sourceMetadata?.continuation),
+                    continuation: self.sourceMetadata?.continuation,
+                    replyToId: self.sourceMetadata?.replyToId,
+                    replyToPreview: self.sourceMetadata?.replyToPreview),
                 forKey: .openClaw)
         }
         try container.encodeIfPresent(self.provenance, forKey: .provenance)
@@ -1046,6 +1057,9 @@ extension OpenClawChatMessage.OpenClawMetadata {
         self.seq = (try? container.decode(AnyCodable.self, forKey: .seq))?.intValue
         self.recordTimestampMs = (try? container.decode(AnyCodable.self, forKey: .recordTimestampMs))?.doubleValue
         self.continuation = try? container.decode(Continuation.self, forKey: .continuation)
+        self.replyToId = ChatPayloadDecoding.trimmedNonEmptyString(
+            try? container.decode(String.self, forKey: .replyToId))
+        self.replyToPreview = try? container.decode(ReplyPreview.self, forKey: .replyToPreview)
     }
 }
 

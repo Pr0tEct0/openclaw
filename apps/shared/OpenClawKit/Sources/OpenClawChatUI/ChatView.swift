@@ -696,7 +696,7 @@ extension OpenClawChatView {
         transcript: TranscriptPresentation,
         groups shownGroups: ArraySlice<ChatAssistantRunGroup> = []) -> some View
     {
-        let inputs = self.rowPassInputs
+        let inputs = self.rowPassInputs(transcript)
         if let introText = visibleEmptyAssistantIntro {
             ChatAssistantIntroCard(
                 text: introText,
@@ -754,7 +754,7 @@ extension OpenClawChatView {
         _ groups: ArraySlice<ChatAssistantRunGroup>,
         transcript: TranscriptPresentation) -> some View
     {
-        let inputs = self.rowPassInputs
+        let inputs = self.rowPassInputs(transcript)
         return ForEach(groups) { group in
             let parts = ForEach(group.parts) { part in
                 self.runPart(
@@ -946,12 +946,13 @@ extension OpenClawChatView {
             })
     }
 
-    private var rowPassInputs: ChatRowPassInputs {
+    private func rowPassInputs(_ transcript: TranscriptPresentation) -> ChatRowPassInputs {
         // Hidden tool activity never draws, so live tool updates must not reach the rows.
         let calls = self.displayOptions.contains(.toolActivity) ? self.viewModel.toolActivities : []
         return ChatRowPassInputs(
             contextWindowTokens: self.viewModel.contextUsage?.contextWindowTokens,
-            liveToolCalls: ChatRowPassInputs.liveToolCallsByRun(calls))
+            liveToolCalls: ChatRowPassInputs.liveToolCallsByRun(calls),
+            replyLines: transcript.replyLines)
     }
 
     @ViewBuilder
@@ -991,6 +992,13 @@ extension OpenClawChatView {
                 sessionGeneration: self.viewModel.sessionGeneration),
             mediaPlaybackAllowed: self.mediaPlaybackAllowed), actionMessage: actionMessage)
         let row = VStack(alignment: isUser ? .trailing : .leading, spacing: 4) {
+            if let replyLine = inputs.replyLines[msg.presentationID] {
+                ChatReplyAttributionLine(
+                    line: replyLine,
+                    showsAssistantAvatar: self.showsAssistantAvatars,
+                    isAssistant: !isUser,
+                    open: self.revealReplyOriginal)
+            }
             Group {
                 #if os(iOS)
                 // Streaming revisions invalidate the transcript container. Keep completed
@@ -1514,6 +1522,16 @@ extension OpenClawChatView {
             to: id,
             anchor: anchor,
             sessionTarget: self.viewModel.currentSessionTarget)
+    }
+
+    /// A reply line's original: shown under the header, and the reader stops following the end.
+    private func revealReplyOriginal(_ messageID: UUID) {
+        self.scroll.followTarget = nil
+        self.scroll.hasNewerContentBelow = true
+        #if os(iOS)
+        if self.scroll.readingPosition.reveal(messageID) { return }
+        #endif
+        self.moveScrollPosition(to: messageID, anchor: .top)
     }
 
     #if !os(iOS)
