@@ -96,12 +96,7 @@ struct DashboardPageContent: View {
                     accessibilityIdentifier: "DashboardPage.OpenSettings",
                     perform: self.openConnection))
         } else {
-            GatewayUnavailableView(
-                systemImage: "rectangle.slash",
-                firstSetupMessage: String(format: String(localized: "Connect your Gateway to view %@."), self.title),
-                offlineMessage: {
-                    String(format: String(localized: "%1$@ is available when %2$@ is back online."), self.title, $0)
-                })
+            GatewayUnavailableView(systemImage: "rectangle.slash")
                 .environment(\.gatewayPageRecovery, self.pageRecovery)
         }
     }
