@@ -9,6 +9,7 @@ import {
   clearRuntimeConfigSnapshot,
 } from "openclaw/plugin-sdk/runtime-config-snapshot";
 import { normalizeSessionDeliveryState } from "openclaw/plugin-sdk/session-store-runtime";
+import { readSessionTranscriptEvents } from "openclaw/plugin-sdk/session-transcript-runtime";
 import {
   closeOpenClawAgentDatabasesAsync,
   closeOpenClawAgentDatabasesForTest,
@@ -93,6 +94,52 @@ describe("runSessionBackfill", () => {
     await expect(runBackfill(workspaceDir, { rem: true, apply: true })).rejects.toThrow(
       "Memory session-backfill --rem cannot be combined with --apply.",
     );
+  });
+
+  it("retries a partial import without replaying distinct or archived turns", async () => {
+    const workspaceDir = await createIsolatedWorkspace("restored-backfill-");
+    const sessionId = "restored";
+    const shared = ownerMessage("Keep the same calibration note.");
+    await seedCanonicalTranscript(sessionId, [shared, shared]);
+    const dir = resolveSessionTranscriptsDirForAgent("main");
+    const events = await readSessionTranscriptEvents({
+      agentId: "main",
+      sessionId,
+      sessionKey: `agent:main:session-backfill:${sessionId}`,
+      storePath: path.join(dir, "sessions.json"),
+    });
+    const archive = path.join(dir, `${sessionId}.jsonl.deleted.2026-04-02T12-00-00.000Z`);
+    const extra = {
+      type: "message",
+      id: "archive-only",
+      message: {
+        ...shared,
+        timestamp: "2026-03-01T10:00:00.000Z",
+        __openclaw: { senderIsOwner: true },
+        content: "Save the archive-only note.",
+      },
+    };
+    await fs.writeFile(
+      archive,
+      [...events, extra].map((event) => JSON.stringify(event)).join("\n") + "\n",
+    );
+
+    const corpusDir = path.join(workspaceDir, "memory/.dreams/session-corpus");
+    const blockedDay = path.join(corpusDir, "2026-03-01.txt");
+    await fs.mkdir(blockedDay, { recursive: true });
+    await expect(runBackfill(workspaceDir, { apply: true })).rejects.toMatchObject({
+      code: "EISDIR",
+    });
+    await fs.rmdir(blockedDay);
+    await runBackfill(workspaceDir, { apply: true });
+    const corpus =
+      (await fs.readFile(path.join(corpusDir, "2026-02-01.txt"), "utf8")) +
+      (await fs.readFile(blockedDay, "utf8"));
+    expect(corpus.trimEnd().split("\n").toSorted()).toEqual([
+      "[main/sessions/main/restored#L2] User: Keep the same calibration note.",
+      "[main/sessions/main/restored#L3] User: Keep the same calibration note.",
+      "[main/sessions/main/restored.jsonl.deleted.2026-04-02T12-00-00.000Z#L4] User: Save the archive-only note.",
+    ]);
   });
 
   it("never resurrects forgotten canonical sessions through session backfill apply", async () => {
